@@ -9,6 +9,13 @@ import sys
 from pathlib import Path
 
 from meta_harness.agent.improve import run_improve_session
+from meta_harness.prereq import live_run_stderr_lines
+from meta_harness.console import (
+    fmt_block_title,
+    fmt_dry_run_intro,
+    fmt_final_summary,
+    fmt_startup_banner,
+)
 
 
 def _create_git_branch(harness: Path, branch: str) -> None:
@@ -50,6 +57,36 @@ def _cmd_improve(args: argparse.Namespace) -> int:
             else:
                 extra[pair] = None
 
+    show_banner = args.dry_run or not args.quiet
+    if show_banner:
+        print(
+            fmt_startup_banner(
+                messages_file=messages,
+                harness_dir=harness,
+                cycles=args.cycles,
+                no_critic=args.no_critic,
+                permission_mode=args.permission_mode,
+                dry_run=args.dry_run,
+            ),
+            flush=True,
+        )
+
+    if not args.dry_run:
+        for line in live_run_stderr_lines(prog="meta-harness"):
+            print(line, file=sys.stderr, flush=True)
+        if args.quiet:
+            print(
+                "meta-harness: --quiet is on: phase logs on stdout are hidden; "
+                "errors still go to stderr.",
+                file=sys.stderr,
+                flush=True,
+            )
+
+    def _stdout_log(msg: str) -> None:
+        print(msg, flush=True)
+
+    log_fn = None if (args.dry_run or args.quiet) else _stdout_log
+
     try:
         result = asyncio.run(
             run_improve_session(
@@ -65,40 +102,52 @@ def _cmd_improve(args: argparse.Namespace) -> int:
                 snapshot_max_depth=args.snapshot_depth,
                 cycles=args.cycles,
                 no_critic=args.no_critic,
+                log=log_fn,
             )
         )
     except Exception as e:
-        print(f"error: {e}", file=sys.stderr)
+        print(f"meta-harness: {e}", file=sys.stderr)
         return 1
 
     if args.dry_run:
-        print("=== GAN loop ===\n")
+        print(fmt_dry_run_intro())
+        print(fmt_block_title("GAN loop"))
         print(result.get("gan_explainer", ""))
-        print("\n=== Generator system prompt ===\n")
+        print(fmt_block_title("Generator — system prompt"))
         print(result.get("system_prompt_generator", ""))
         if not result.get("no_critic"):
-            print("\n=== Critic system prompt ===\n")
+            print(fmt_block_title("Critic — system prompt"))
             print(result.get("system_prompt_critic", ""))
-        print("\n=== Cycle 1 — generator user prompt (full) ===\n")
+        print(fmt_block_title("Cycle 1 — generator user prompt (full)"))
         print(result.get("user_prompt", ""))
         if not result.get("no_critic") and result.get("critic_prompt_preview"):
-            print("\n=== Cycle 1 — critic user prompt (full) ===\n")
+            print(fmt_block_title("Cycle 1 — critic user prompt (full)"))
             print(result["critic_prompt_preview"])
         return 0
 
-    print("Session finished.")
-    n_rounds = len(result.get("round_results") or [])
-    if n_rounds:
-        print(f"Completed {n_rounds} round record(s) (generator"
-              f"{' + critic' if not result.get('no_critic') else ''} per cycle).")
-    if result.get("result_subtype"):
-        print(f"Result subtype: {result['result_subtype']}")
-    if result.get("transcript_path"):
-        print(f"Transcript written to {result['transcript_path']}")
+    if not args.quiet:
+        tp = Path(result["transcript_path"]) if result.get("transcript_path") else None
+        print(
+            fmt_final_summary(
+                harness_dir=harness,
+                result_subtype=result.get("result_subtype"),
+                transcript_path=tp,
+            )
+        )
     return 0
 
 
+def _load_dotenv_optional() -> None:
+    """Load `.env` from cwd when `python-dotenv` is installed (e.g. dev extra)."""
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        return
+    load_dotenv()
+
+
 def main(argv: list[str] | None = None) -> None:
+    _load_dotenv_optional()
     parser = argparse.ArgumentParser(
         prog="meta-harness",
         description=(
@@ -149,6 +198,14 @@ def main(argv: list[str] | None = None) -> None:
         "--dry-run",
         action="store_true",
         help="Load messages and print assembled prompts; do not call the model.",
+    )
+    imp.add_argument(
+        "--quiet",
+        action="store_true",
+        help=(
+            "Suppress phase banners and final summary during a live run "
+            "(startup banner is also hidden). Ignored for --dry-run."
+        ),
     )
     imp.add_argument(
         "--transcript",

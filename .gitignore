@@ -28,6 +28,9 @@ htmlcov/
 
 reference/
 
+# Tutorial session exports (may contain prompts / paths)
+tutorial/runs/
+
 # Editors / OS
 .idea/
 .vscode/

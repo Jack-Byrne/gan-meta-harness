@@ -1,6 +1,6 @@
 def calculate_average(numbers):
     if not numbers:
-        return 0
+        return None
     total = 0
     for num in numbers:
         total += num
@@ -8,6 +8,6 @@ def calculate_average(numbers):
 
 
 def get_user_name(user):
-    if not user or "name" not in user:
+    if not user or "name" not in user or not user["name"]:
         return None
-    return user["name"].upper()
+    return user["name"]

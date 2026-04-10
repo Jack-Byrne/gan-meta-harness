@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from meta_harness.console import fmt_pending_sdk_role, fmt_phase_done, fmt_section_begin
 from meta_harness.context.builder import build_run_context
 from meta_harness.prompts import (
     SYSTEM_CRITIC,
@@ -55,6 +57,7 @@ async def run_improve_session(
     snapshot_max_depth: int = 3,
     cycles: int = 1,
     no_critic: bool = False,
+    log: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """
     Build RunContext from saved SDK messages, then run a **generator** (and optionally a **critic**) loop.
@@ -124,6 +127,12 @@ async def run_improve_session(
         "round_results": [],
     }
 
+    def _emit(msg: str) -> None:
+        if log is not None:
+            log(msg)
+
+    total_display = 1 if no_critic else cycles
+
     if dry_run:
         result["gan_explainer"] = (
             "Single generator pass only (--no-critic)."
@@ -137,6 +146,8 @@ async def run_improve_session(
         return result
 
     for c in range(1, cycles + 1):
+        _emit(fmt_section_begin("generator", c, total_display))
+        _emit(fmt_pending_sdk_role("generator"))
         gen_lines: list[str] = []
         gen_opts = ClaudeAgentOptions(
             system_prompt=SYSTEM_GENERATOR,
@@ -152,11 +163,22 @@ async def run_improve_session(
         if isinstance(g_res, ResultMessage):
             last_result = g_res
 
+        g_err = getattr(g_res, "is_error", None) if g_res else None
+        _emit(
+            fmt_phase_done(
+                role="generator",
+                result_subtype=g_res.subtype if g_res else None,
+                is_error=g_err,
+                assistant_preview=g_text,
+            )
+        )
+
         entry: dict[str, Any] = {
             "cycle": c,
             "generator": {
                 "assistant_text": g_text[:50_000],
                 "result_subtype": g_res.subtype if g_res else None,
+                "result_is_error": g_err,
             },
             "critic": None,
         }
@@ -168,6 +190,8 @@ async def run_improve_session(
             round_results.append(entry)
             break
 
+        _emit(fmt_section_begin("critic", c, total_display))
+        _emit(fmt_pending_sdk_role("critic"))
         crit_lines: list[str] = []
         crit_opts = ClaudeAgentOptions(
             system_prompt=SYSTEM_CRITIC,
@@ -184,10 +208,21 @@ async def run_improve_session(
         if isinstance(c_res, ResultMessage):
             last_result = c_res
 
+        c_err = getattr(c_res, "is_error", None) if c_res else None
+        _emit(
+            fmt_phase_done(
+                role="critic",
+                result_subtype=c_res.subtype if c_res else None,
+                is_error=c_err,
+                assistant_preview=c_text,
+            )
+        )
+
         critique_text = c_text
         entry["critic"] = {
             "assistant_text": c_text[:50_000],
             "result_subtype": c_res.subtype if c_res else None,
+            "result_is_error": c_err,
         }
         round_results.append(entry)
 
