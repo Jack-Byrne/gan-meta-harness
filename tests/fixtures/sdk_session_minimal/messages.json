@@ -1,0 +1,47 @@
+{
+  "schema_version": "meta-harness-sdk-messages-v1",
+  "messages": [
+    {
+      "message_type": "UserMessage",
+      "content": "Run the harness on task foo.",
+      "uuid": "u1",
+      "parent_tool_use_id": null,
+      "tool_use_result": null
+    },
+    {
+      "message_type": "AssistantMessage",
+      "content": [
+        {
+          "type": "text",
+          "text": "I'll run the tests."
+        }
+      ],
+      "model": "claude-sonnet-4-20250514",
+      "parent_tool_use_id": null,
+      "error": null,
+      "usage": null,
+      "message_id": "m1",
+      "stop_reason": null,
+      "session_id": "sess-fixture-1",
+      "uuid": "a1"
+    },
+    {
+      "message_type": "ResultMessage",
+      "subtype": "success",
+      "duration_ms": 1000,
+      "duration_api_ms": 900,
+      "is_error": false,
+      "num_turns": 3,
+      "session_id": "sess-fixture-1",
+      "stop_reason": "end_turn",
+      "total_cost_usd": 0.01,
+      "usage": {},
+      "result": null,
+      "structured_output": null,
+      "model_usage": null,
+      "permission_denials": null,
+      "errors": null,
+      "uuid": "r1"
+    }
+  ]
+}
